@@ -16,5 +16,7 @@ class SyncJob extends Model
         'shift_name',
         'orderphone',
         'number_of_photos',
+        'canceled_by',
+        'canceled_at',
     ];
 }
