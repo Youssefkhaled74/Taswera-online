@@ -71,6 +71,11 @@ class SyncJobController extends Controller
 
         $query = SyncJob::query();
 
+        // By default, exclude canceled jobs from reports. Set ?include_canceled=1 to include them.
+        if (!$request->boolean('include_canceled')) {
+            $query->where('status', '!=', 'canceled');
+        }
+
         if ($request->has('branch_id')) {
             $query->where('branch_id', $request->input('branch_id'));
         }
@@ -134,6 +139,8 @@ class SyncJobController extends Controller
             'pay_amount' => 'required|numeric|min:0',
             'orderprefixcode' => 'required|string|max:50',
             'status' => 'required|string|max:50',
+            // optional audit fields for cancellation
+            'canceled_by' => 'nullable|string|max:255',
             'shift_name' => 'required|string|max:100',
             'orderphone' => 'required|string|max:20',
             'number_of_photos' => 'required|integer|min:0',
@@ -152,10 +159,29 @@ class SyncJobController extends Controller
             'pay_amount' => $request->input('pay_amount'),
             'orderprefixcode' => $request->input('orderprefixcode'),
             'status' => $request->input('status'),
+            'canceled_by' => $request->input('canceled_by'),
+            'canceled_at' => $request->input('status') === 'canceled' ? now() : null,
             'shift_name' => $request->input('shift_name'),
             'orderphone' => $request->input('orderphone'),
             'number_of_photos' => $request->input('number_of_photos'),
         ]);
+
+        // If this incoming job is a cancellation, mark/cleanup existing remote records
+        if ($syncJob->status === 'canceled') {
+            // Mark any other sync_jobs with same orderprefixcode as canceled and record audit
+            SyncJob::where('orderprefixcode', $syncJob->orderprefixcode)
+                ->where('id', '!=', $syncJob->id)
+                ->update([
+                    'status' => 'canceled',
+                    'canceled_by' => $syncJob->canceled_by ?? $syncJob->employeeName,
+                    'canceled_at' => now(),
+                ]);
+
+            // If there are any domain-specific records linked to this orderprefixcode
+            // (e.g., remote photos/orders), remove or mark them here. As this project
+            // currently tracks only SyncJob records, we keep the audit and status update.
+            // Add deletion logic here when those models are added.
+        }
 
         return response()->json([
             'message' => 'SyncJob created successfully',
@@ -171,7 +197,11 @@ class SyncJobController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
+        // Default statistics should not count canceled jobs unless explicitly requested
         $query = SyncJob::query();
+        if (!$request->boolean('include_canceled')) {
+            $query->where('status', '!=', 'canceled');
+        }
 
         if ($request->has('branch_id')) {
             $validator = Validator::make($request->all(), [
