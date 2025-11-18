@@ -281,4 +281,58 @@ class SyncJobController extends Controller
             'data' => $employees,
         ], Response::HTTP_OK);
     }
+
+    public function update(Request $request, $id)
+    {
+        $syncJob = SyncJob::find($id);
+
+        if (!$syncJob) {
+            return response()->json([
+                'error' => 'SyncJob not found',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'number_of_photos' => 'nullable|integer|min:0',
+            'pay_amount' => 'nullable|numeric|min:0',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'error' => $validator->errors()->first(),
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($request->has('number_of_photos')) {
+            $syncJob->number_of_photos = $request->input('number_of_photos');
+        }
+
+        if ($request->has('pay_amount')) {
+            $syncJob->pay_amount = $request->input('pay_amount');
+        }
+
+        $syncJob->save();
+
+        return response()->json([
+            'message' => 'SyncJob updated successfully',
+            'data' => new SyncJobResource($syncJob),
+        ], Response::HTTP_OK);
+    }
+
+    public function destroy($id)
+    {
+        $syncJob = SyncJob::find($id);
+
+        if (!$syncJob) {
+            return response()->json([
+                'error' => 'SyncJob not found',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        $syncJob->delete();
+
+        return response()->json([
+            'message' => 'SyncJob deleted successfully',
+        ], Response::HTTP_OK);
+    }
 }
